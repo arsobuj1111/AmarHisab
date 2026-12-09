@@ -1,0 +1,88 @@
+const APP_VER='1.0.0',SRV_VER='1.0.0';
+let ops=[],set={open:0,pre:{},fi:null,fe:null,dash:null,dg:'en',bm:'real'},S,NOWM=null;
+const touched=new Set();
+const CFGK=['open','dash','pre','dg','bm','fi','fe'],DEFSET={open:0,dash:null,pre:{},dg:'en',bm:'real',fi:null,fe:null};
+const bn=n=>Math.round(n).toLocaleString(set.dg=='bn'?'bn-BD':'en-IN'),M=n=>'৳ '+bn(n);
+const uid=()=>{const a=new Uint8Array(8);crypto.getRandomValues(a);return[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const curM=()=>NOWM||today().slice(0,7);
+const ended=d=>d.type!='rent'||d.month<curM();
+const nx=m=>{const[y,o]=m.split('-').map(Number);return o==12?(y+1)+'-01':y+'-'+String(o+1).padStart(2,'0')};
+const rem=d=>d.amt-d.paid-d.waived;
+const openDue=(st,tid,ty)=>openD(st,tid,ty).filter(ended);
+const openD=(st,tid,ty)=>st.dues.filter(d=>d.tid==tid&&d.type==ty&&rem(d)>0).sort((a,b)=>a.month<b.month?-1:1);
+function tx(st,o,kind,amt,cash,x){st.cash+=cash;st.tx.push({id:o.id,d:o.d,kind,amt,cash,...x})}
+const firstDays=s=>{const y=+s.slice(0,4),m=+s.slice(5,7),d=+s.slice(8,10),dim=new Date(y,m,0).getDate();return d<=1?0:dim-d};
+const prorate=(rent,s)=>{const f=firstDays(s);if(!f)return rent;const dim=new Date(+s.slice(0,4),+s.slice(5,7),0).getDate();return Math.round(rent*f/dim)};
+function gen1(st,t,m){if(!st.dues.some(d=>d.tid==t.id&&d.type=='rent'&&d.month==m))st.dues.push({tid:t.id,type:'rent',month:m,amt:m==t.since.slice(0,7)?prorate(t.rent,t.since):t.rent,paid:0,waived:0})}
+function ap(st,o){const t=st.T[o.tid];switch(o.t){
+case'tenant':{const sn=(st.sv&&st.sv[o.id])||o.since;st.T[o.id]={id:o.id,name:o.name,phone:o.phone||'',rent:o.rent,elec:o.elec||0,since:sn,adv:0,paid:0,waived:0,on:true};
+ for(let m=sn.slice(0,7);m<=o.d.slice(0,7);m=nx(m))gen1(st,st.T[o.id],m);break}
+case'gen':Object.values(st.T).forEach(t=>t.on&&t.since.slice(0,7)<=o.month&&gen1(st,t,o.month));break;
+case'tedit':Object.assign(t,o.f);break;
+case'arrear':{if(!t)break;const d=st.dues.find(x=>x.tid==o.tid&&x.type==o.type&&x.month=='0000-00');if(d)d.amt+=o.amt;else st.dues.push({tid:o.tid,type:o.type,month:'0000-00',amt:o.amt,paid:0,waived:0});tx(st,o,'arrear',o.amt,0,{who:t.name,tid:o.tid,cat:o.type=='rent'?'পূর্বের ভাড়া বকেয়া':'পূর্বের বিদ্যুৎ বকেয়া',note:o.note});break}
+case'tarch':t.on=o.v;break;
+case'tdel':t.on=!o.v;break;
+case'bill':tx(st,o,'exp',o.total,-o.total,{cat:'বিদ্যুৎ বিল',auto:1,note:'মূল বিল পরিশোধ',mo:o.month});
+ for(const k in o.shares)if(o.shares[k]>0)st.dues.push({tid:k,type:'elec',month:o.month,amt:o.shares[k],paid:0,waived:0});break;
+case'pay':{let left=o.amt,last=null,w=0;
+ for(const d of openD(st,o.tid,o.type)){const x=Math.min(left,rem(d));if(x>0){d.paid+=x;left-=x;last=d}if(left<=0)break}
+ if(o.w=='month'){const d=last||openDue(st,o.tid,o.type)[0];if(d){w=rem(d);d.waived+=w}}
+ if(o.w=='all')openDue(st,o.tid,o.type).forEach(d=>{const r=rem(d);w+=r;d.waived+=r});
+ if(left>0)t.adv+=left;t.paid+=o.amt;t.waived+=w;
+ tx(st,o,o.type,o.amt,o.amt,{who:t.name,tid:o.tid,adv:left,note:o.note});
+ if(w>0)tx(st,o,'waive',w,0,{who:t.name,tid:o.tid,note:o.note||'পূর্ণ পরিশোধ গণ্য'});break}
+case'waive':{let left=o.amt=='all'?1e12:o.amt,w=0;
+ for(const d of openDue(st,o.tid,o.type)){const x=Math.min(left,rem(d));d.waived+=x;w+=x;left-=x;if(left<=0)break}
+ t.waived+=w;tx(st,o,'waive',w,0,{who:t.name,tid:o.tid,note:o.reason});break}
+case'adv':{let left=t.adv,u=0;
+ for(const d of openD(st,o.tid,o.type)){const x=Math.min(left,rem(d));d.paid+=x;left-=x;u+=x;if(left<=0)break}
+ t.adv-=u;tx(st,o,'adv',u,0,{who:t.name,tid:o.tid});break}
+case'inc':tx(st,o,'inc',o.amt,o.amt,{cat:o.cat,note:o.note,pm:o.pm});break;
+case'exp':tx(st,o,'exp',o.amt,-o.amt,{cat:o.cat,note:o.note,pm:o.pm});break;
+case'lend':st.loans.push({id:o.id,k:'lent',who:o.who,phone:o.phone,amt:o.amt,back:0,due:o.due,note:o.note});tx(st,o,'lend',o.amt,-o.amt,{who:o.who,note:o.note});break;
+case'borrow':st.loans.push({id:o.id,k:'borrowed',who:o.who,phone:o.phone,amt:o.amt,back:0,due:o.due,note:o.note});tx(st,o,'borrow',o.amt,o.amt,{who:o.who,note:o.note});break;
+case'rin':case'rout':{const l=st.loans.find(x=>x.id==o.loan);l.back+=o.amt;tx(st,o,o.t,o.amt,o.t=='rin'?o.amt:-o.amt,{who:l.who,note:o.note});break}
+}}
+const live=()=>ops.filter(o=>!o.x&&o.t!='cfg').sort((a,b)=>((a.ts||0)-(b.ts||0))||(a.id<b.id?-1:a.id>b.id?1:0));
+function build(){const L=live(),st={cash:set.open,T:{},dues:[],tx:[],loans:[],sv:{}};L.forEach(o=>{if(o.t=='tedit'&&o.f&&o.f.since)st.sv[o.tid]=o.f.since});L.forEach(o=>{try{ap(st,o)}catch(e){}});return st}
+let _lt=0;
+function mk(o){const t=Math.max(Date.now(),_lt+1);_lt=t;o.id=o.id||uid();o.ts=t;o.u=t;o.d=o.d||today();o.dirty=true;ops.push(o);touched.add(o.id);return o}
+function editOp(id,patch,ch){const o=ops.find(x=>x.id==id);if(!o)return;const was={};for(const k in patch)was[k]=o[k];Object.assign(o,patch);o.h=(o.h||[]).concat({at:Date.now(),ch:ch||'edit',was});o.u=Math.max(Date.now(),o.u+1);o.dirty=true;touched.add(id);return o}
+function tombOp(id,del){const o=ops.find(x=>x.id==id);if(!o)return;o.x=del?1:0;o.h=(o.h||[]).concat({at:Date.now(),ch:del?'delete':'restore'});o.u=Math.max(Date.now(),o.u+1);o.dirty=true;touched.add(id);return o}
+function applyCfg(){ops.forEach(o=>{if(o.t=='cfg'&&!o.x)set[o.k]=o.v})}
+function syncCfg(){const now=Date.now();CFGK.forEach(k=>{const id='cfg:'+k,val=set[k]===undefined?null:set[k],cur=JSON.stringify(val);let o=ops.find(x=>x.id==id);if(!o){if(cur==JSON.stringify(DEFSET[k]))return;ops.push({id,t:'cfg',k,v:val,ts:now,u:now,dirty:true});touched.add(id)}else if(JSON.stringify(o.v)!==cur){o.v=JSON.parse(cur);o.u=Math.max(now,o.u+1);o.dirty=true;touched.add(id)}})}
+const isInc=x=>['rent','elec','inc'].includes(x.kind);
+const catOf=x=>x.kind=='rent'?'বাসা ভাড়া':x.kind=='elec'?'বিদ্যুৎ বিল আদায়':x.cat;
+const allI=(st=S)=>[...new Set(['বাসা ভাড়া','বিদ্যুৎ বিল আদায়',...st.tx.filter(x=>x.kind=='inc').map(x=>x.cat)])],allE=(st=S)=>[...new Set(['বিদ্যুৎ বিল',...st.tx.filter(x=>x.kind=='exp').map(x=>x.cat)])];
+const selI=(st=S)=>set.bm=='sel'&&set.fi?set.fi.filter(c=>allI(st).includes(c)):allI(st),selE=(st=S)=>set.bm=='sel'&&set.fe?set.fe.filter(c=>allE(st).includes(c)):allE(st);
+const selCash=(st=S)=>{const si=selI(st),se=selE(st);return st.tx.reduce((a,x)=>a+(isInc(x)?(si.includes(catOf(x))?x.cash:0):x.kind=='exp'?(se.includes(x.cat)?x.cash:0):x.cash),set.open)};
+const dueSum=(st,ty,tid)=>st.dues.filter(d=>d.type==ty&&(!tid||d.tid==tid)&&ended(d)).reduce((a,d)=>a+rem(d),0);
+const loanSum=(st,k)=>st.loans.filter(l=>l.k==k).reduce((a,l)=>a+l.amt-l.back,0);
+function runTests(){const so=ops,ss=set,sn=NOWM,res=[];
+ const run=(n,l,f,o,nm)=>{ops=l.map((x,i)=>({ts:i+1,u:i+1,...x}));set={...ss,open:0,fi:null,fe:null,bm:'real',...o};NOWM=nm||'2027-01';let ok=false;try{ok=!!f(build())}catch(e){}res.push([n,ok])};
+ const tn=(r,since,d)=>({id:'x',t:'tenant',name:'ক',rent:r,elec:0,since,d});
+ const P=(a,w,ty)=>({id:uid(),t:'pay',type:ty||'rent',tid:'x',amt:a,d:'2026-12-02',w:w||'none'});
+ const D=s=>dueSum(s,'rent','x'),W=s=>s.tx.filter(x=>x.kind=='waive').reduce((a,x)=>a+x.amt,0);
+ const one=tn(1200,'2026-12-01','2026-12-01'),four=tn(375,'2026-09-01','2026-12-01');
+ run('A আংশিক ভাড়া: ৫০০ দিলে বাকি ৭০০',[one,P(500)],s=>D(s)==700);
+ run('B ছাড়সহ পূর্ণ: ১০০০ আদায়, মাফ ২০০, বাকি ০, ক্যাশে ১০০০',[one,P(1000,'month')],s=>D(s)==0&&W(s)==200&&s.cash==1000);
+ run('C পুরোনো বকেয়া আগে: ১৫০০-১২০০=৩০০',[four,P(1200)],s=>D(s)==300&&s.dues.filter(d=>d.month<'2026-12').every(d=>rem(d)==0));
+ run('D অতিরিক্ত ১৫০০ → অগ্রিম ৫০০',[tn(1000,'2026-12-01','2026-12-01'),P(1500)],s=>s.T.x.adv==500&&D(s)==0);
+ run('E মোট বকেয়া মাফ: ১২০০ আদায় + ৩০০ মাফ',[four,P(1200,'all')],s=>D(s)==0&&W(s)==300&&s.cash==1200);
+ run('F ক্যাটাগরি ফিল্টার ২৯০০০/১৯০০০, ক্যাশ অপরিবর্তিত',[tn(12000,'2026-12-01','2026-12-01'),{id:'b',t:'bill',month:'2026-12',total:3325,shares:{x:3325},d:'2026-12-01'},P(12000),P(2000,'none','elec'),{id:'i1',t:'inc',cat:'টিউশনের বেতন',amt:10000,d:'2026-12-03'},{id:'i2',t:'inc',cat:'ব্যবসা থেকে আয়',amt:5000,d:'2026-12-03'}],s=>{const t=c=>s.tx.filter(x=>isInc(x)&&c.includes(catOf(x))).reduce((a,x)=>a+x.amt,0);return t(['বাসা ভাড়া','বিদ্যুৎ বিল আদায়','টিউশনের বেতন','ব্যবসা থেকে আয়'])==29000&&t(['বাসা ভাড়া','বিদ্যুৎ বিল আদায়','ব্যবসা থেকে আয়'])==19000&&s.cash==29000-3325});
+ run('G ধার দেওয়া: ক্যাশ −৫০০০, পাওনা +৫০০০, খরচ ০',[{id:'l',t:'lend',who:'ক',amt:5000,d:'2026-12-01'}],s=>s.cash==-5000&&loanSum(s,'lent')==5000&&!s.tx.some(x=>x.kind=='exp'));
+ run('H ধার নেওয়া: ক্যাশ +৫০০০, দেনা +৫০০০, আয় ০',[{id:'l',t:'borrow',who:'ক',amt:5000,d:'2026-12-01'}],s=>s.cash==5000&&loanSum(s,'borrowed')==5000&&!s.tx.some(isInc));
+ run('I অগ্রিম সমন্বয়: নতুন ক্যাশ ০, বাকি ৭০০',[tn(1200,'2026-11-01','2026-11-05'),P(1200),P(500),{id:'g',t:'gen',month:'2026-12'},{id:'a',t:'adv',tid:'x',type:'rent',d:'2026-12-05'}],s=>D(s)==700&&s.cash==1700&&s.T.x.adv==0);
+ run('J বিদ্যুৎ বিল ৩৩২৫ একবারই খরচ; আদায়ে ক্যাশ বাড়ে',[tn(0,'2026-12-01','2026-12-01'),{id:'b',t:'bill',month:'2026-12',total:3325,shares:{x:3325},d:'2026-12-01'},P(500,'none','elec')],s=>s.cash==-2825&&dueSum(s,'elec')==2825&&s.tx.filter(x=>x.kind=='exp').length==1);
+ run('K নির্বাচিত আয়-খরচ অনুযায়ী ব্যালেন্স আলাদা, প্রকৃত ক্যাশ অপরিবর্তিত',[{id:'i1',t:'inc',cat:'টিউশনের বেতন',amt:10000,d:'2026-12-03'},{id:'i2',t:'inc',cat:'ব্যবসা থেকে আয়',amt:5000,d:'2026-12-03'},{id:'e1',t:'exp',cat:'বাজার',amt:2000,d:'2026-12-03'}],s=>s.cash==13000&&selCash(s)==3000,{bm:'sel',fi:['ব্যবসা থেকে আয়'],fe:['বাজার']});
+ run('L চলতি মাসের ভাড়া মাস শেষ না হওয়া পর্যন্ত বকেয়া নয়',[tn(1000,'2026-11-01','2026-12-05')],s=>D(s)==1000&&s.dues.length==2,{},'2026-12');
+ run('M "সব বকেয়া মাফ" চলতি মাসের ভাড়া মাফ করে না',[tn(1000,'2026-11-01','2026-12-05'),{id:'w',t:'waive',tid:'x',type:'rent',amt:'all',reason:'t'}],s=>D(s)==0&&rem(s.dues.find(d=>d.month=='2026-12'))==1000,{},'2026-12');
+ run('N মাসের মধ্যে টাকা দিলে আগে পুরোনো বকেয়া, বাকিটা চলতি মাসে',[tn(1000,'2026-11-01','2026-12-05'),P(1500)],s=>D(s)==0&&rem(s.dues.find(d=>d.month=='2026-12'))==500&&s.cash==1500,{},'2026-12');
+ run('O মাসের মাঝে ওঠা: ১৬ নভেম্বর, ভাড়া ৩০০০ → প্রথম মাস ১৪ দিন = ১৪০০',[tn(3000,'2026-11-16','2026-11-16')],s=>s.dues.length==1&&s.dues[0].amt==1400&&D(s)==1400,{},'2026-12');
+ run('P মাসের ১ তারিখে ওঠা → পূর্ণ মাসের ভাড়া',[tn(3000,'2026-11-01','2026-11-01')],s=>s.dues[0].amt==3000);
+ run('Q ওঠার তারিখ পরে বদলালে হিসাব শুরু থেকে ঠিক হয়',[tn(1000,'2026-10-01','2026-12-05'),{id:'te',t:'tedit',tid:'x',f:{since:'2026-12-01'}}],s=>s.T.x.since=='2026-12-01'&&s.dues.length==1&&s.dues[0].month=='2026-12',{},'2027-01');
+ run('R পূর্বের বকেয়া: আগে পুরোনো বকেয়া মেটে',[tn(1000,'2026-12-01','2026-12-01'),{id:'ar',t:'arrear',tid:'x',type:'rent',amt:2500,note:'অ্যাপের আগের'},P(3000)],s=>D(s)==500&&rem(s.dues.find(d=>d.month=='0000-00'))==0&&s.cash==3000);
+ run('S পূর্বের বিদ্যুৎ বকেয়া গণনায় আসে, ক্যাশ/আয় বদলায় না',[tn(0,'2026-12-01','2026-12-01'),{id:'ae',t:'arrear',tid:'x',type:'elec',amt:300}],s=>dueSum(s,'elec')==300&&s.cash==0&&!s.tx.some(isInc));
+ run('T সম্পূর্ণ বকেয়া মাফে পূর্বের বকেয়াও মাফ হয়',[tn(1000,'2026-12-01','2026-12-01'),{id:'ar',t:'arrear',tid:'x',type:'rent',amt:2500},{id:'w',t:'waive',tid:'x',type:'rent',amt:'all',reason:'t'}],s=>D(s)==0&&W(s)==3500);
+ ops=so;set=ss;NOWM=sn;return res}

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>আমার হিসাব</title><meta name="theme-color" content="#0e1a35">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="আমার হিসাব">
+<link rel="stylesheet" href="style.css"></head><body><div class="app"><header><div class="top"><button class="hamb" onclick="toggleMenu()">☰</button><div class="brand"><b>আমার হিসাব</b><small>ব্যক্তিগত আয়-ব্যয় ও ভাড়া ব্যবস্থাপনা</small></div><button id="syncBtn" class="sync" onclick="headSync()">☁ সিঙ্ক বন্ধ</button></div>
+<div class="balance"><button id="balLbl" class="balbtn" onclick="balPanel()">বর্তমান মেইন ব্যালেন্স ▾</button><h1 id="mainBalance"></h1><div id="realBal" style="font-size:12px;color:#c3cce1;margin:-8px 0 12px"></div><div class="stats"><div class="stat"><small>এই মাসের আয়</small><b id="sInc"></b></div><div class="stat"><small>এই মাসের খরচ</small><b id="sExp"></b></div></div></div></header>
+<main id="main"></main><nav class="bottom" id="bottom"></nav></div>
+<div class="drawer-bg" id="drawerBg" onclick="toggleMenu()"><div class="drawer" style="overflow:auto" onclick="event.stopPropagation()"><div class="drawer-head"><b>আমার হিসাব</b><div style="font-size:12px;color:#c4cee4">ব্যক্তিগত হিসাব ব্যবস্থাপনা</div></div><div id="nav"></div></div></div>
+<div class="modal-bg" id="modalBg"><div class="modal" id="modalBox"></div></div><div id="toast"></div>
+<script src="config.js"></script><script src="core.js"></script><script src="db.js"></script><script src="sync.js"></script><script src="ui.js"></script></body></html>
