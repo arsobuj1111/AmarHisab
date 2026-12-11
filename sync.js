@@ -36,6 +36,8 @@ async function syncNow(){if(!meta.cfg||SY.busy)return false;
  return ok}
 async function connect(u,k){if(!okUrl(u))throw new Error('URL সঠিক নয় (https://script.google.com/macros/s/.../exec হতে হবে)');if(!k)throw new Error('সিঙ্ক কী দিন');
  const old=meta.cfg;meta.cfg={u,k};try{const j=await api({action:'ping'});if(j.bk)meta.bk=j.bk;if(j.version)meta.sv=j.version}catch(e){meta.cfg=old;throw e}
+ /* সার্ভারের URL বদলালে (বা প্রথমবার) এই ডিভাইসের সব এন্ট্রি নতুন সার্ভারে পাঠানো ও সব ডেটা নতুন করে আনা হয় — আগের সার্ভারের seq মনে রাখলে নতুন সার্ভারের ডেটা আসত না, আর আগে-সিঙ্ক-হওয়া এন্ট্রি নতুন সার্ভারে যেত না */
+ if(meta.url!==u){meta.url=u;meta.seq=0;ops.forEach(o=>{o.dirty=true;touched.add(o.id)})}
  if(!meta.dev)meta.dev=uid();metaSave();return true}
 const encCode=()=>btoa(unescape(encodeURIComponent(JSON.stringify(meta.cfg))));
 function decCode(s){try{const j=JSON.parse(decodeURIComponent(escape(atob(s.trim()))));if(j.u&&j.k)return j}catch(e){}return null}
