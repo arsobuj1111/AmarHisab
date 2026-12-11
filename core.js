@@ -23,13 +23,14 @@ case'tenant':{const sn=(st.sv&&st.sv[o.id])||o.since;st.T[o.id]={id:o.id,name:o.
  for(let m=sn.slice(0,7);m<=o.d.slice(0,7);m=nx(m))gen1(st,st.T[o.id],m);
  if(o.elecFrom&&(o.elec||0)>0)backfillElec(st,st.T[o.id],o.elecFrom,true);break}
 case'gen':Object.values(st.T).forEach(t=>t.on&&t.since.slice(0,7)<=o.month&&gen1(st,t,o.month));break;
+case'sedit':{const d=st.dues.find(x=>x.tid==o.tid&&x.type=='elec'&&x.month==o.month);if(d){d.amt=o.amt;d.ov=1;if(d.paid>d.amt){if(t)t.adv+=d.paid-d.amt;d.paid=d.amt}if(d.paid+d.waived>d.amt)d.waived=Math.max(0,d.amt-d.paid)}else if(t&&o.amt>0)st.dues.push({tid:o.tid,type:'elec',month:o.month,amt:o.amt,paid:0,waived:0,auto:1,ov:1});break}
 case'tedit':{const f={...o.f};if(f.elec!==undefined){const fm=f.elecFrom||'0000-00';t.elecHist=(t.elecHist||[{from:'0000-00',amt:t.elec||0}]).filter(e=>e.from!=fm).concat({from:fm,amt:f.elec}).sort((a,b)=>a.from<b.from?-1:1);t.elec=shareFor(t,curM());if(f.elec>0)backfillElec(st,t,fm,false);delete f.elec;delete f.elecFrom}Object.assign(t,f);break}
 case'arrear':{if(!t)break;const d=st.dues.find(x=>x.tid==o.tid&&x.type==o.type&&x.month=='0000-00');if(d)d.amt+=o.amt;else st.dues.push({tid:o.tid,type:o.type,month:'0000-00',amt:o.amt,paid:0,waived:0});tx(st,o,'arrear',o.amt,0,{who:t.name,tid:o.tid,cat:o.type=='rent'?'পূর্বের ভাড়া বকেয়া':'পূর্বের বিদ্যুৎ বকেয়া',note:o.note});break}
 case'tarch':t.on=o.v;break;
 case'tdel':t.on=!o.v;break;
 case'bill':tx(st,o,'exp',o.total,-o.total,{cat:'বিদ্যুৎ বিল',auto:1,note:'মূল বিল পরিশোধ',mo:o.month});
  (st.bills=st.bills||[]).push({month:o.month,shares:o.shares});
- for(const k in o.shares){const ex=st.dues.find(d=>d.tid==k&&d.type=='elec'&&d.month==o.month&&d.auto);if(ex){if(o.shares[k]>0){ex.amt=o.shares[k];delete ex.auto}else if(!ex.paid&&!ex.waived)st.dues.splice(st.dues.indexOf(ex),1);else delete ex.auto;continue}if(o.shares[k]>0)st.dues.push({tid:k,type:'elec',month:o.month,amt:o.shares[k],paid:0,waived:0})}break;
+ for(const k in o.shares){const ex=st.dues.find(d=>d.tid==k&&d.type=='elec'&&d.month==o.month&&d.auto);if(ex){if(ex.ov){delete ex.auto;continue}if(o.shares[k]>0){ex.amt=o.shares[k];delete ex.auto}else if(!ex.paid&&!ex.waived)st.dues.splice(st.dues.indexOf(ex),1);else delete ex.auto;continue}if(o.shares[k]>0)st.dues.push({tid:k,type:'elec',month:o.month,amt:o.shares[k],paid:0,waived:0})}break;
 case'pay':{let left=o.amt,last=null,w=0;
  {const lst=openD(st,o.tid,o.type),order=o.m?[...lst.filter(d=>d.month==o.m),...lst.filter(d=>d.month!=o.m)]:lst;for(const d of order){const x=Math.min(left,rem(d));if(x>0){d.paid+=x;left-=x;last=d}if(left<=0)break}}
  if(o.w=='month'){const d=last||openDue(st,o.tid,o.type)[0];if(d){w=rem(d);d.waived+=w}}
