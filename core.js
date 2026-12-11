@@ -1,9 +1,9 @@
 const APP_VER='1.0.0',APP_UPD=1,SRV_VER='1.0.0';
 const shareFor=(t,m)=>{const h=(t.elecHist&&t.elecHist.length)?t.elecHist:[{from:'0000-00',amt:t.elec||0}];let a=h[0].amt;for(const e of h){if(e.from<=m)a=e.amt}return a};
 const prevM=m=>{const[y,o]=m.split('-').map(Number);return o==1?(y-1)+'-12':y+'-'+String(o-1).padStart(2,'0')};
-let ops=[],set={open:0,pre:{},fi:null,fe:null,dash:null,dg:'en',bm:'real'},S,NOWM=null;
+let ops=[],set={open:0,pre:{},fi:null,fe:null,dash:null,dg:'en',bm:'real',tord:[]},S,NOWM=null;
 const touched=new Set();
-const CFGK=['open','dash','pre','dg','bm','fi','fe'],DEFSET={open:0,dash:null,pre:{},dg:'en',bm:'real',fi:null,fe:null};
+const CFGK=['open','dash','pre','dg','bm','fi','fe','tord'],DEFSET={open:0,dash:null,pre:{},dg:'en',bm:'real',fi:null,fe:null,tord:[]};
 const bn=n=>Math.round(n).toLocaleString(set.dg=='bn'?'bn-BD':'en-IN'),M=n=>'৳ '+bn(n);
 const uid=()=>{const a=new Uint8Array(8);crypto.getRandomValues(a);return[...a].map(x=>x.toString(16).padStart(2,'0')).join('')};
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -56,6 +56,11 @@ let _lt=0;
 function mk(o){const t=Math.max(Date.now(),_lt+1);_lt=t;o.id=o.id||uid();o.ts=t;o.u=t;o.d=o.d||today();o.dirty=true;ops.push(o);touched.add(o.id);return o}
 function editOp(id,patch,ch){const o=ops.find(x=>x.id==id);if(!o)return;const was={};for(const k in patch)was[k]=o[k];Object.assign(o,patch);o.h=(o.h||[]).concat({at:Date.now(),ch:ch||'edit',was});o.u=Math.max(Date.now(),o.u+1);o.dirty=true;touched.add(id);return o}
 function tombOp(id,del){const o=ops.find(x=>x.id==id);if(!o)return;o.x=del?1:0;o.h=(o.h||[]).concat({at:Date.now(),ch:del?'delete':'restore'});o.u=Math.max(Date.now(),o.u+1);o.dirty=true;touched.add(id);return o}
+/* ভাড়াটিয়ার নিজের সাজানো ক্রম (সব ডিভাইসে সিঙ্ক হয়) */
+const ordT=a=>{const o=set.tord||[],ix=t=>{const i=o.indexOf(t.id);return i<0?1e9:i};return a.map((t,k)=>[t,k]).sort((p,q)=>(ix(p[0])-ix(q[0]))||(p[1]-q[1])).map(p=>p[0])};
+function moveTord(ids,id,dir){const i=ids.indexOf(id),j=i+dir;if(i<0||j<0||j>=ids.length)return false;const a=ids.slice();[a[i],a[j]]=[a[j],a[i]];set.tord=a.concat((set.tord||[]).filter(x=>!a.includes(x)));return true}
+/* ভুল করে বসানো ভাড়াটিয়া ও তার সব হিসাব মোছা (মুছে-ফেলা চিহ্ন বসে, সিঙ্কে সব ডিভাইসে মোছে) */
+function purgeTenant(id){let n=0;ops.slice().forEach(o=>{if(o.x||o.t=='cfg')return;if(o.id==id||o.tid==id){tombOp(o.id,true);n++}else if(o.t=='bill'&&o.shares&&o.shares[id]!==undefined){const sh={...o.shares};delete sh[id];editOp(o.id,{shares:sh},'tenant-purge')}});return n}
 function cashBreak(st){const s=k=>st.tx.filter(x=>k.includes(x.kind)).reduce((a,x)=>a+x.cash,0);return{open:set.open,inc:s(['rent','elec','inc']),exp:s(['exp']),borrow:s(['borrow']),rin:s(['rin']),lend:s(['lend']),rout:s(['rout'])}}
 function applyCfg(){ops.forEach(o=>{if(o.t=='cfg'&&!o.x)set[o.k]=o.v})}
 function syncCfg(){const now=Date.now();CFGK.forEach(k=>{const id='cfg:'+k,val=set[k]===undefined?null:set[k],cur=JSON.stringify(val);let o=ops.find(x=>x.id==id);if(!o){if(cur==JSON.stringify(DEFSET[k]))return;ops.push({id,t:'cfg',k,v:val,ts:now,u:now,dirty:true});touched.add(id)}else if(JSON.stringify(o.v)!==cur){o.v=JSON.parse(cur);o.u=Math.max(now,o.u+1);o.dirty=true;touched.add(id)}})}
@@ -112,4 +117,7 @@ function runTests(){const so=ops,ss=set,sn=NOWM,res=[];
  run('AH পরে মূল বিল যোগ হলে আগের বসানো বকেয়া বদলে যায়, দ্বিগুণ হয় না',[tn(0,'2026-08-01','2026-08-01'),{id:'te',t:'tedit',tid:'x',f:{elec:400,elecFrom:'2026-09'}},bl('b9','2026-09',450)],s=>em(s)=='2026-09,2026-10'&&s.dues.find(d=>d.month=='2026-09'&&d.type=='elec').amt==450&&!s.dues.some(d=>d.auto&&d.month=='2026-09'),{},'2026-11');
  run('AI বসানো বকেয়ায় কিছু দেওয়ার পর বিল যোগ হলেও দেওয়া টাকা থাকে',[tn(0,'2026-08-01','2026-08-01'),{id:'te',t:'tedit',tid:'x',f:{elec:400,elecFrom:'2026-09'}},{id:'p',t:'pay',type:'elec',tid:'x',amt:100,d:'2026-11-02',w:'none'},bl('b9','2026-09',450)],s=>{const d=s.dues.find(d=>d.month=='2026-09'&&d.type=='elec');return d.paid==100&&rem(d)==350},{},'2026-11');
  run('AJ নভেম্বরের মূল বিল ৩৮৪৬: ক্যাশ −৩৮৪৬ একবার, ভাড়াটিয়াদের অংশ বকেয়া, বাকিটা আমার, আদায়ে বকেয়া কমে',[{...tn(0,'2026-08-01','2026-08-01'),elec:1500,elecFrom:'2026-09'},{id:'y',t:'tenant',name:'খ',rent:0,elec:1000,elecFrom:'2026-09',since:'2026-08-01',d:'2026-08-01'},{id:'b',t:'bill',month:'2026-11',total:3846,shares:{x:1500,y:1000},d:'2026-12-11'},{id:'p',t:'pay',type:'elec',tid:'x',amt:500,d:'2026-12-15',w:'none',m:'2026-11'}],s=>{const n=s.dues.filter(d=>d.type=='elec'&&d.month=='2026-11'),sum=n.reduce((a,d)=>a+d.amt,0);return s.cash==-3846+500&&s.tx.filter(x=>x.kind=='exp').length==1&&sum==2500&&3846-sum==1346&&rem(n.find(d=>d.tid=='x'))==1000&&rem(n.find(d=>d.tid=='y'))==1000&&!n.some(d=>d.auto)},{},'2026-12');
+ run('AK ভুল ভাড়াটিয়া স্থায়ী মুছলে তার বকেয়া ও আদায় সব যায়, অন্যের হিসাব ও ক্যাশ ঠিক থাকে',[tn(1000,'2026-12-01','2026-12-01'),{id:'y',t:'tenant',name:'খ',rent:500,elec:0,since:'2026-12-01',d:'2026-12-01'},{id:'ar',t:'arrear',tid:'x',type:'rent',amt:2500},{id:'p1',t:'pay',type:'rent',tid:'x',amt:700,d:'2026-12-02',w:'none'},{id:'p2',t:'pay',type:'rent',tid:'y',amt:500,d:'2026-12-02',w:'none'},{id:'bb',t:'bill',month:'2026-12',total:900,shares:{x:300,y:200},d:'2026-12-28'}],s=>{const n=purgeTenant('x');const r=build();return n==3&&!r.T.x&&r.T.y&&dueSum(r,'rent','y')==0&&r.cash==500-900&&!r.dues.some(d=>d.tid=='x')&&!(ops.find(o=>o.id=='bb').shares.x!==undefined)&&ops.find(o=>o.id=='bb').shares.y==200});
+ run('AL ক্রম সাজানো: নতুন/অসাজানো নাম শেষে, সরালে ক্রম বদলায়',[tn(1,'2026-12-01','2026-12-01'),{id:'y',t:'tenant',name:'খ',rent:1,elec:0,since:'2026-12-01',d:'2026-12-01'},{id:'z',t:'tenant',name:'গ',rent:1,elec:0,since:'2026-12-01',d:'2026-12-01'}],s=>{const ids=()=>ordT(Object.values(build().T)).map(t=>t.id).join('');const a=ids();set.tord=[];moveTord(['x','y','z'],'z',-1);const b=ids();moveTord(['x','z','y'],'x',1);const c2=ids();return a=='xyz'&&b=='xzy'&&c2=='zxy'&&!moveTord(['z','x','y'],'z',-1)});
+
  ops=so;set=ss;NOWM=sn;return res}
