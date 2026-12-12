@@ -89,7 +89,8 @@ function buildP(){const st={cash:set.popen||0,tx:[],loans:[]};
   case'p_rin':case'p_rout':{const l=st.loans.find(x=>x.id==o.loan);if(!l)break;const rin=o.t=='p_rin';l.back+=o.amt;add(o,rin?'rin':'rout',rin?o.amt:-o.amt,{who:l.who,note:o.note,loan:o.loan,k:l.k});break}
  }}catch(e){}});return st}
 const pLoanSum=(st,k)=>st.loans.filter(l=>l.k==k).reduce((a,l)=>a+l.amt-l.back,0);
-const pMonth=(st,m)=>{const f=k=>st.tx.filter(x=>x.kind==k&&x.d.slice(0,7)==m).reduce((a,x)=>a+x.amt,0);return{inc:f('inc'),exp:f('exp')}};
+const P_INC=['inc','borrow','rin'],P_EXP=['exp','lend','rout'];
+const pMonth=(st,m)=>{const f=g=>st.tx.filter(x=>g.includes(x.kind)&&x.d.slice(0,7)==m).reduce((a,x)=>a+x.amt,0);return{inc:f(P_INC),exp:f(P_EXP)}};
 const pBreak=st=>{const s=k=>st.tx.filter(x=>x.kind==k).reduce((a,x)=>a+x.cash,0);return{open:set.popen||0,inc:s('inc'),exp:s('exp'),borrow:s('borrow'),lend:s('lend'),rin:s('rin'),rout:s('rout')}};
 function runTests(){const so=ops,ss=set,sn=NOWM,res=[];
  const run=(n,l,f,o,nm)=>{ops=l.map((x,i)=>({ts:i+1,u:i+1,...x}));set={...ss,open:0,fi:null,fe:null,bm:'real',...o};NOWM=nm||'2027-01';let ok=false;try{ok=!!f(build())}catch(e){}res.push([n,ok])};
@@ -150,8 +151,8 @@ function runTests(){const so=ops,ss=set,sn=NOWM,res=[];
  pr('P২ প্রারম্ভিক ব্যালেন্স ব্যক্তিগত খাতায় যোগ হয়, বাসার ক্যাশে নয়',[{id:'a',t:'p_inc',cat:'বেতন',amt:100}],(p,h)=>p.cash==1100&&h.cash==0,{popen:1000});
  pr('P৩ ব্যক্তিগত এন্ট্রি বাসার ক্যাশ/লেনদেন/ধারে একদমই ঢোকে না',[{id:'a',t:'p_inc',cat:'ক',amt:900},{id:'b',t:'p_exp',cat:'খ',amt:100},{id:'l',t:'p_lend',who:'র',amt:50},{id:'m',t:'p_borrow',who:'স',amt:70}],(p,h)=>h.cash==0&&h.tx.length==0&&h.loans.length==0&&p.tx.length==4,{open:0});
  pr('P৪ বাসার এন্ট্রি ব্যক্তিগত খাতায় ঢোকে না',[{id:'a',t:'inc',cat:'ক',amt:900},{id:'b',t:'lend',who:'র',amt:50}],(p,h)=>p.cash==0&&p.tx.length==0&&h.cash==850);
- pr('P৫ ধার দেওয়া: ক্যাশ −৫০০০, পাওনা +৫০০০; আয়-খরচে ধরা হয় না',[{id:'l',t:'p_lend',who:'র',amt:5000}],p=>p.cash==-5000&&pLoanSum(p,'lent')==5000&&pMonth(p,'2026-12').exp==0&&pMonth(p,'2026-12').inc==0);
- pr('P৬ ধার নেওয়া: ক্যাশ +৩০০০, দেনা +৩০০০; আয়ে ধরা হয় না',[{id:'l',t:'p_borrow',who:'স',amt:3000}],p=>p.cash==3000&&pLoanSum(p,'borrowed')==3000&&pMonth(p,'2026-12').inc==0);
+ pr('P৫ ধার দেওয়া: ক্যাশ −৫০০০, পাওনা +৫০০০; মাসের খরচে ৫০০০ যোগ হয়',[{id:'l',t:'p_lend',who:'র',amt:5000}],p=>p.cash==-5000&&pLoanSum(p,'lent')==5000&&pMonth(p,'2026-12').exp==5000&&pMonth(p,'2026-12').inc==0);
+ pr('P৬ ধার নেওয়া: ক্যাশ +৩০০০, দেনা +৩০০০; মাসের আয়ে ৩০০০ যোগ হয়',[{id:'l',t:'p_borrow',who:'স',amt:3000}],p=>p.cash==3000&&pLoanSum(p,'borrowed')==3000&&pMonth(p,'2026-12').inc==3000&&pMonth(p,'2026-12').exp==0);
  pr('P৭ ধার ফেরত: পাওয়া → ক্যাশ +, দেওয়া → ক্যাশ −, ধার-হিসাব ঠিক',[{id:'l1',t:'p_lend',who:'ক',amt:1000},{id:'b1',t:'p_borrow',who:'খ',amt:500},{id:'r1',t:'p_rin',loan:'l1',amt:400},{id:'r2',t:'p_rout',loan:'b1',amt:200}],p=>p.cash==-300&&pLoanSum(p,'lent')==600&&pLoanSum(p,'borrowed')==300&&p.loans.find(l=>l.id=='l1').back==400);
  pr('P৮ ব্যালেন্স ব্রেকডাউন যোগফল মেলে',[{id:'a',t:'p_inc',cat:'ক',amt:900},{id:'b',t:'p_exp',cat:'খ',amt:100},{id:'l',t:'p_lend',who:'র',amt:50},{id:'m',t:'p_borrow',who:'স',amt:70},{id:'r',t:'p_rin',loan:'l',amt:20}],p=>{const b=pBreak(p);return b.open+b.inc+b.exp+b.borrow+b.lend+b.rin+b.rout==p.cash&&p.cash==840},{popen:0});
  pr('P৯ মোছা (x=1) এন্ট্রি হিসাবে আসে না; ধার মুছলে তার ফেরতও হিসাবে আসে না',[{id:'l',t:'p_lend',who:'র',amt:1000,x:1},{id:'r',t:'p_rin',loan:'l',amt:300},{id:'a',t:'p_inc',cat:'ক',amt:10}],p=>p.cash==10&&p.loans.length==0);

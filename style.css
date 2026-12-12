@@ -54,3 +54,13 @@ body.pbook .phead{background:linear-gradient(135deg,#0b3b3a,#14665f)}
 .top .bookbar{margin:0;padding:3px;gap:3px;border-radius:14px;min-width:0}
 .top .bk{padding:9px 4px;font-size:13px;white-space:nowrap;min-width:0}
 @media(max-width:370px){.top .bk{font-size:12px;padding:9px 2px}.top{gap:8px}}
+
+/* আপডেট ২ (সংশোধন ২): এক বাটন — চাপলে দুই খাতার তালিকা খোলে */
+.top .bookbar{position:relative;display:block;background:transparent;border:0;padding:0;margin:0;min-width:0}
+.bkcur{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #ffffff30;background:#fff;color:#17213b;border-radius:14px;padding:10px 8px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 3px 10px #0003}
+.bkcar{font-size:12px;opacity:.7}
+.bkmenu{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:60;background:#fff;border-radius:16px;padding:6px;box-shadow:0 12px 32px #0005;min-width:190px}
+.bki{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;color:#17213b;padding:13px 12px;border-radius:11px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;text-align:left}
+.bki.on{background:#eef1fb}
+.bki i{font-style:normal;color:#0f8a7a;font-weight:800}
+body.pbook .bki.on{background:#e3f6f2}
