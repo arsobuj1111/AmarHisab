@@ -40,3 +40,17 @@ main{padding:17px 15px}.section-head{display:flex;align-items:center;justify-con
 
 .pg{margin-bottom:14px}.pg img{width:100%;display:block;border-radius:8px;box-shadow:0 4px 16px #17213b30;background:#fff}.pg small{display:block;text-align:center;color:#8992a8;margin-top:4px}
 .mini span{display:block;font-size:10.5px;color:#6354ec;font-weight:500;margin-top:2px}
+
+/* ===== আপডেট ২: দুই খাতার সুইচ (বাসার হিসাব | আমার হিসাব) ===== */
+.bookbar{display:flex;gap:6px;margin-top:14px;background:#ffffff1a;border:1px solid #ffffff22;border-radius:16px;padding:4px}
+.bk{flex:1;border:0;background:transparent;color:#d5ddf0;border-radius:12px;padding:10px 6px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.bk.on{background:#fff;color:#17213b;box-shadow:0 3px 10px #0003}
+body.pbook header{background:linear-gradient(135deg,#0b3b3a,#14665f)}
+body.pbook .drawer-head{background:linear-gradient(135deg,#0b3b3a,#14665f)}
+body.pbook .bottom button.active{color:#0f8a7a}
+body.pbook .phead{background:linear-gradient(135deg,#0b3b3a,#14665f)}
+.pedit{background:#e3f6f2;color:#0f8a7a;margin-right:4px}
+/* আপডেট ২ (সংশোধন): সুইচ এখন "আমার হিসাব" নামের জায়গায় */
+.top .bookbar{margin:0;padding:3px;gap:3px;border-radius:14px;min-width:0}
+.top .bk{padding:9px 4px;font-size:13px;white-space:nowrap;min-width:0}
+@media(max-width:370px){.top .bk{font-size:12px;padding:9px 2px}.top{gap:8px}}
