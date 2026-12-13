@@ -345,7 +345,14 @@ async function init(){
  applyCfg();S=build();
  if(meta.pin&&crypto.subtle)await askPin();
  if(!meta.init&&!ops.length){render();welcome()}else{ensureGen();render()}
- if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator){
+  /* স্বয়ংক্রিয় আপডেট: নতুন সংস্করণ এলে ব্যবহারকারীকে কিছু না বলেই নিরাপদ মুহূর্তে অ্যাপ একবার রিলোড হয়ে নতুনটা চালু করে। */
+  const had=!!navigator.serviceWorker.controller;let rl=false;
+  const busy=()=>($('modalBg')&&$('modalBg').classList.contains('show'))||!!PN||(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  const autoReload=()=>{if(busy())return setTimeout(autoReload,4000);location.reload()};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||rl)return;rl=true;autoReload()});
+  navigator.serviceWorker.register('sw.js').then(r=>{const chk=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});setInterval(chk,30*60*1000)}).catch(()=>{});
+ }
  let day=today();
  addEventListener('online',()=>{paintSync();syncNow()});addEventListener('offline',paintSync);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden'){if(meta.cfg&&pending()&&navigator.onLine!==false)syncNow();return}if(today()!=day){day=today();ensureGen();render()}if(meta.cfg&&Date.now()-meta.last>20000)syncNow()});

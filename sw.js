@@ -1,8 +1,8 @@
 /* আমার হিসাব — Service Worker (অফলাইন)। ফাইল বদলালে V বাড়ান। */
 importScripts('core.js','db.js','sync.js');
-const V='amar-hishab-v1.0.0-u2c';
+const V='amar-hishab-v1.0.0-u2d';
 const SHELL=['./','index.html','style.css','config.js','core.js','db.js','sync.js','ui.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png','icon-maskable-512.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(x=>new Request(x,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET')return;
  if(/(^|\.)script\.google\.com$|googleusercontent\.com$/.test(u.hostname))return;
