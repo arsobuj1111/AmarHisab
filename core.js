@@ -16,7 +16,8 @@ const openD=(st,tid,ty)=>st.dues.filter(d=>d.tid==tid&&d.type==ty&&rem(d)>0).sor
 function tx(st,o,kind,amt,cash,x){st.cash+=cash;st.tx.push({id:o.id,d:o.d,kind,amt,cash,...x})}
 const firstDays=s=>{const y=+s.slice(0,4),m=+s.slice(5,7),d=+s.slice(8,10),dim=new Date(y,m,0).getDate();return d<=1?0:dim-d};
 const prorate=(rent,s)=>{const f=firstDays(s);if(!f)return rent;const dim=new Date(+s.slice(0,4),+s.slice(5,7),0).getDate();return Math.round(rent*f/dim)};
-function gen1(st,t,m){if(!st.dues.some(d=>d.tid==t.id&&d.type=='rent'&&d.month==m))st.dues.push({tid:t.id,type:'rent',month:m,amt:m==t.since.slice(0,7)?prorate(t.rent,t.since):t.rent,paid:0,waived:0})}
+/* এক মাসের ভাড়া নিজে ঠিক/বাদ (redit): থাকলে সেই মাসের ভাড়া ওটাই, ০ হলে ওই মাসের ভাড়া বকেয়া তৈরিই হয় না */
+function gen1(st,t,m){if(!st.dues.some(d=>d.tid==t.id&&d.type=='rent'&&d.month==m)){const ov=st.ro&&st.ro[t.id+'|'+m],a=ov!==undefined?ov:(m==t.since.slice(0,7)?prorate(t.rent,t.since):t.rent);if(a>0)st.dues.push({tid:t.id,type:'rent',month:m,amt:a,paid:0,waived:0,...(ov!==undefined?{ov:1}:{})})}}
 /* বিদ্যুতের স্থির অংশ (আগের নিয়ম) থেকে স্বয়ংক্রিয় বরাদ্দ এই মাস পর্যন্তই বসে; এরপর শুধু মূল বিল/"ভাড়াটিয়া অনুযায়ী বিল ভাগ" থেকে অংশ আসে */
 const ELEC_AUTO_END='2026-11';
 function backfillElec(st,t,fm,minSince){const ms=new Set((st.bills||[]).map(b=>b.month).filter(m=>m>=fm));for(let m=fm=='0000-00'?prevM(curM()):fm;m<=prevM(curM());m=nx(m))ms.add(m);const hasBill=m=>(st.bills||[]).some(b=>b.month==m);for(const m of[...ms].sort()){if(m<fm)continue;if(m>ELEC_AUTO_END)continue;if(minSince&&m<t.since.slice(0,7))continue;if(st.dues.some(d=>d.tid==t.id&&d.type=='elec'&&d.month==m))continue;const a=shareFor(t,m);if(a>0)st.dues.push({tid:t.id,type:'elec',month:m,amt:a,paid:0,waived:0,...(hasBill(m)?{}:{auto:1})})}}
@@ -54,7 +55,7 @@ case'borrow':st.loans.push({id:o.id,k:'borrowed',who:o.who,phone:o.phone,amt:o.a
 case'rin':case'rout':{const l=st.loans.find(x=>x.id==o.loan);l.back+=o.amt;tx(st,o,o.t=='rin'?'inc':'exp',o.amt,o.t=='rin'?o.amt:-o.amt,{cat:o.t=='rin'?'ধার ফেরত পেয়েছি':'ধার পরিশোধ',who:l.who,note:o.note,ln:o.t});break}
 }}
 const live=()=>ops.filter(o=>!o.x&&o.t!='cfg').sort((a,b)=>((a.ts||0)-(b.ts||0))||(a.id<b.id?-1:a.id>b.id?1:0));
-function build(){const L=live(),st={cash:set.open,T:{},dues:[],tx:[],loans:[],sv:{},bills:[]};L.forEach(o=>{if(o.t=='tedit'&&o.f&&o.f.since)st.sv[o.tid]=o.f.since});L.forEach(o=>{try{ap(st,o)}catch(e){}});return st}
+function build(){const L=live(),st={cash:set.open,T:{},dues:[],tx:[],loans:[],sv:{},bills:[],ro:{}};L.forEach(o=>{if(o.t=='tedit'&&o.f&&o.f.since)st.sv[o.tid]=o.f.since;if(o.t=='redit')st.ro[o.tid+'|'+o.month]=o.amt});L.forEach(o=>{try{ap(st,o)}catch(e){}});return st}
 let _lt=0;
 function mk(o){const t=Math.max(Date.now(),_lt+1);_lt=t;o.id=o.id||uid();o.ts=t;o.u=t;o.d=o.d||today();o.dirty=true;ops.push(o);touched.add(o.id);return o}
 function editOp(id,patch,ch){const o=ops.find(x=>x.id==id);if(!o)return;const was={};for(const k in patch)was[k]=o[k];Object.assign(o,patch);o.h=(o.h||[]).concat({at:Date.now(),ch:ch||'edit',was});o.u=Math.max(Date.now(),o.u+1);o.dirty=true;touched.add(id);return o}
@@ -103,6 +104,10 @@ function runTests(){const so=ops,ss=set,sn=NOWM,res=[];
  run('C পুরোনো বকেয়া আগে: ১৫০০-১২০০=৩০০',[four,P(1200)],s=>D(s)==300&&s.dues.filter(d=>d.month<'2026-12').every(d=>rem(d)==0));
  run('D অতিরিক্ত ১৫০০ → অগ্রিম ৫০০',[tn(1000,'2026-12-01','2026-12-01'),P(1500)],s=>s.T.x.adv==500&&D(s)==0);
  run('E মোট বকেয়া মাফ: ১২০০ আদায় + ৩০০ মাফ',[four,P(1200,'all')],s=>D(s)==0&&W(s)==300&&s.cash==1200);
+ run('R১ এক মাসের ভাড়া ঠিক: ১২০০ → ৮০০, বাকি ৮০০',[one,{id:'r1',t:'redit',tid:'x',month:'2026-12',amt:800}],s=>D(s)==800);
+ run('R২ এক মাসের ভাড়া বাদ: ওই মাসের ভাড়া বকেয়া থাকে না',[one,{id:'r1',t:'redit',tid:'x',month:'2026-12',amt:0}],s=>D(s)==0&&!s.dues.some(d=>d.type=='rent'));
+ run('R৩ ভাড়া ঠিক ৮০০ + ৫০০ আদায়: বাকি ৩০০',[one,P(500),{id:'r1',t:'redit',tid:'x',month:'2026-12',amt:800}],s=>D(s)==300);
+ run('R৪ ঠিক করা ভাড়া ফেরানো (মুছে-ফেলা চিহ্ন): আগের ১২০০ ফেরে',[one,{id:'r1',t:'redit',tid:'x',month:'2026-12',amt:800,x:1}],s=>D(s)==1200);
  run('F ক্যাটাগরি ফিল্টার ২৯০০০/১৯০০০, ক্যাশ অপরিবর্তিত',[tn(12000,'2026-12-01','2026-12-01'),{id:'b',t:'bill',month:'2026-12',total:3325,shares:{x:3325},d:'2026-12-01'},P(12000),P(2000,'none','elec'),{id:'i1',t:'inc',cat:'টিউশনের বেতন',amt:10000,d:'2026-12-03'},{id:'i2',t:'inc',cat:'ব্যবসা থেকে আয়',amt:5000,d:'2026-12-03'}],s=>{const t=c=>s.tx.filter(x=>isInc(x)&&c.includes(catOf(x))).reduce((a,x)=>a+x.amt,0);return t(['বাসা ভাড়া','বিদ্যুৎ বিল আদায়','টিউশনের বেতন','ব্যবসা থেকে আয়'])==29000&&t(['বাসা ভাড়া','বিদ্যুৎ বিল আদায়','ব্যবসা থেকে আয়'])==19000&&s.cash==29000-3325});
  run('G ধার দেওয়া: ক্যাশ −৫০০০, পাওনা +৫০০০, খরচে ৫০০০ যোগ',[{id:'l',t:'lend',who:'ক',amt:5000,d:'2026-12-01'}],s=>s.cash==-5000&&loanSum(s,'lent')==5000&&s.tx.filter(x=>x.kind=='exp'&&x.cat=='ধার দেওয়া').reduce((a,x)=>a+x.amt,0)==5000&&!s.tx.some(isInc));
  run('H ধার নেওয়া: ক্যাশ +৫০০০, দেনা +৫০০০, আয়ে ৫০০০ যোগ',[{id:'l',t:'borrow',who:'ক',amt:5000,d:'2026-12-01'}],s=>s.cash==5000&&loanSum(s,'borrowed')==5000&&s.tx.filter(x=>isInc(x)&&catOf(x)=='ধার নেওয়া').reduce((a,x)=>a+x.amt,0)==5000&&!s.tx.some(x=>x.kind=='exp'));
