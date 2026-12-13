@@ -25,7 +25,7 @@ function paintBook(){let b=$('bookbar');
  document.body.classList.toggle('pbook',isP_u2())}
 
 function renderP(){P_u2=buildP();
- if(!/^P_u2/.test(cur)&&cur!='settings')cur='Pdash';
+ if(!/^P/.test(cur)&&cur!='settings')cur='Pdash';
  const m=pMonth(P_u2,today().slice(0,7));
  $('mainBalance').textContent=M(P_u2.cash);
  $('balLbl').textContent='আমার ব্যক্তিগত ব্যালেন্স ✎';
